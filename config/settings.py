@@ -10,7 +10,7 @@ from datetime import datetime
 @dataclass
 class TelegramConfig:
     """Cấu hình Telegram Bot."""
-    bot_token: str = "8727477806:AAGyHtYajHXA1yS7h5qg9ncUsCTo91UqNRc"   # Lấy từ @BotFather
+    bot_token: str = "8637237263:AAHbwPD1uOF6WE7c4fn3dnI_m7kfTO3-ycY"   # Lấy từ @BotFather
     chat_id:   str = "1178938176"     # Lấy từ /getUpdates
     timeout:   int = 10
 
@@ -28,7 +28,7 @@ class VnstockConfig:
     """
     api_key:          str = "vnstock_664075fee48777a16ecd0c91f23218fc"          # ← Điền API key vnstock tại đây
     preferred_source: str = "VCI"       # "VCI" hoặc "TCBS"
-    timeout:          int = 60          # seconds mỗi request
+    timeout:          int = 30          # seconds mỗi request
 
 
 @dataclass
@@ -86,3 +86,34 @@ VN30_FALLBACK = [
     "SSI","STB","TCB","TPB","VCB",
     "VHM","VIB","VIC","VJC","VNM",
 ]
+
+
+@dataclass
+class SMCCCIConfig:
+    """
+    Cấu hình chiến lược SMC + CCI (Long Only — VN30).
+
+    Rule:
+      Entry = CHoCH/BOS Bullish (SMC) AND swap == 1 (CCI)
+      SL    = dưới Bullish Order Block gần nhất − sl_atr_multi × ATR
+      Exit  = CHoCH Bearish
+      TP    = Entry + dist × rr_ratio
+      BE    = khi đạt 1R → ghi nhận trong signal
+    """
+    # SMC
+    swing_len:    int   = 50     # Độ dài swing để detect BOS/CHoCH
+
+    # CCI Swap
+    cci_len:      int   = 20     # CCI period
+    atr_period:   int   = 5      # ATR SMA period cho CCI buffer
+    atr_mult:     float = 1.5    # Hệ số ATR cho CCI buffer
+
+    # Stop Loss
+    sl_atr_multi: float = 1.5    # Buffer dưới OB = sl_atr_multi × ATR(14)
+
+    # Take Profit
+    rr_ratio:     float = 3.0    # R:R ratio (TP = Entry + dist × rr_ratio)
+
+
+# Thêm singleton
+smc_cci = SMCCCIConfig()

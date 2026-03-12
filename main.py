@@ -14,6 +14,9 @@ Lệnh Telegram:
   /refresh      — Cập nhật lại danh sách VN30
   /monitor_on   — Bật live monitor (chỉ scan trong giờ GD)
   /monitor_off  — Tắt live monitor
+  /strategy     — Xem chiến lược đang dùng
+  /strategy_rsi — Đổi sang chiến lược RSI
+  /strategy_smc — Đổi sang chiến lược SMC+CCI (Long Only)
   /settings     — Xem cấu hình RSI hiện tại
   /cache_stats  — Thống kê cache OHLCV
   /cache_purge  — Dọn dữ liệu cũ trong cache
@@ -31,6 +34,7 @@ from config.settings import (
     backtest as bt_cfg,
     monitor as mon_cfg,
     data as data_cfg,
+    smc_cci as smc_cfg,
 )
 from data.vn30_fetcher import VN30Fetcher
 from data.stock_downloader import StockDownloader
@@ -72,7 +76,7 @@ def cmd_status(args):
         f"🤖 Monitor:     {monitor_status}\n"
         f"📋 Mã VN30:    {len(vn30_symbols)} mã\n"
         f"🔄 Interval:   {mon_cfg.scan_interval_sec // 3600}h / lần\n"
-        f"📊 RSI({rsi_cfg.period}): OS={rsi_cfg.oversold} | OB={rsi_cfg.overbought}\n\n"
+        f"📊 Chiến lược: {'RSI' if monitor.get_strategy() == 'rsi' else 'SMC+CCI'}\n\n"
         f"🏦 Thị trường: {cal_desc}\n"
         f"{timing}\n"
         f"⏰ {datetime.now().strftime('%d/%m/%Y %H:%M:%S')}"
@@ -175,6 +179,69 @@ def cmd_monitor_off(args):
     monitor.stop()
 
 
+def cmd_strategy(args):
+    """Xem chiến lược đang dùng."""
+    mode = monitor.get_strategy()
+    if mode == "rsi":
+        detail = (
+            f"  Period     : {rsi_cfg.period}\n"
+            f"  Oversold   : {rsi_cfg.oversold}  → BUY\n"
+            f"  Overbought : {rsi_cfg.overbought} → SELL"
+        )
+        label = "📈 RSI Strategy"
+    else:
+        detail = (
+            f"  Swing Len  : {smc_cfg.swing_len}\n"
+            f"  CCI Period : {smc_cfg.cci_len}\n"
+            f"  ATR Mult   : {smc_cfg.atr_mult}\n"
+            f"  SL Buffer  : {smc_cfg.sl_atr_multi}× ATR\n"
+            f"  R:R Ratio  : {smc_cfg.rr_ratio:.1f}\n"
+            f"  Hướng      : LONG ONLY (không SHORT)"
+        )
+        label = "📐 SMC + CCI Strategy"
+    bot.send(
+        f"⚙️ <b>Chiến lược hiện tại: {label}</b>\n\n"
+        f"{detail}\n\n"
+        f"Đổi chiến lược:\n"
+        f"  /strategy_rsi — RSI (BUY/SELL)\n"
+        f"  /strategy_smc — SMC+CCI (LONG ONLY)"
+    )
+
+
+def cmd_strategy_rsi(args):
+    monitor.set_strategy("rsi")
+    was_running = monitor.is_running
+    bot.send(
+        f"✅ Đã đổi sang <b>📈 RSI Strategy</b>\n\n"
+        f"  Period     : {rsi_cfg.period}\n"
+        f"  Oversold   : {rsi_cfg.oversold}  → BUY\n"
+        f"  Overbought : {rsi_cfg.overbought} → SELL\n\n"
+        + ("🔄 Monitor đang chạy — sẽ dùng RSI từ lần scan kế tiếp."
+           if was_running else
+           "ℹ️  Monitor chưa chạy. Gõ /monitor_on để bắt đầu.")
+    )
+
+
+def cmd_strategy_smc(args):
+    monitor.set_strategy("smc_cci")
+    was_running = monitor.is_running
+    bot.send(
+        f"✅ Đã đổi sang <b>📐 SMC + CCI Strategy (Long Only)</b>\n\n"
+        f"  Swing Len  : {smc_cfg.swing_len}\n"
+        f"  CCI Period : {smc_cfg.cci_len}\n"
+        f"  R:R Ratio  : {smc_cfg.rr_ratio:.1f}\n"
+        f"  SL Buffer  : {smc_cfg.sl_atr_multi}× ATR(14) dưới OB\n"
+        f"  Entry      : CHoCH/BOS Bull + CCI swap=1\n"
+        f"  Exit       : CHoCH Bearish\n"
+        f"  TP         : Entry + dist × {smc_cfg.rr_ratio:.1f}\n"
+        f"  BE         : SL → Entry khi đạt 1R\n\n"
+        f"⚠️  Chỉ LONG — phù hợp thị trường VN (HOSE)\n\n"
+        + ("🔄 Monitor đang chạy — sẽ dùng SMC+CCI từ lần scan kế tiếp."
+           if was_running else
+           "ℹ️  Monitor chưa chạy. Gõ /monitor_on để bắt đầu.")
+    )
+
+
 def cmd_settings(args):
     bot.send(
         f"⚙️ <b>Cấu hình hiện tại</b>\n\n"
@@ -232,6 +299,9 @@ def main():
     bot.register("/refresh",     cmd_refresh)
     bot.register("/monitor_on",  cmd_monitor_on)
     bot.register("/monitor_off", cmd_monitor_off)
+    bot.register("/strategy",     cmd_strategy)
+    bot.register("/strategy_rsi", cmd_strategy_rsi)
+    bot.register("/strategy_smc", cmd_strategy_smc)
     bot.register("/settings",    cmd_settings)
     bot.register("/cache_stats",  cmd_cache_stats)
     bot.register("/cache_purge",  cmd_cache_purge)
@@ -247,7 +317,7 @@ def main():
     bot.send(
         f"🟢 <b>VN30 RSI Bot đã khởi động!</b>\n\n"
         f"📋 {len(vn30_symbols)} mã VN30\n"
-        f"📊 RSI({rsi_cfg.period}) | OS={rsi_cfg.oversold} | OB={rsi_cfg.overbought}\n"
+        f"📊 Chiến lược mặc định: RSI | /strategy để xem\n"
         f"🔄 Scan mỗi {mon_cfg.scan_interval_sec//3600}h trong giờ GD\n\n"
         f"🏦 {cal_desc}\n\n"
         f"Gõ /help để xem danh sách lệnh."
